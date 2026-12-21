@@ -1,0 +1,15 @@
+{
+  "name": "midnight-blocks-nft",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Midnight Blocks: one collectible per Midnight block, minted once as an unshielded token to the buyer's address.",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check": "bash check/run.sh"
+  },
+  "dependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.21.0"
+  }
+}

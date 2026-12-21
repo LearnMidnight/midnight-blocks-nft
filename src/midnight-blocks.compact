@@ -1,0 +1,75 @@
+// Midnight Blocks: one collectible per Midnight block, for the tee printed from that block.
+//
+// Each block's collectible is an unshielded Midnight token of its own type, minted once, as exactly 1,
+// to the buyer's unshielded address (mn_addr…). The buyer's wallet holds it like any other unshielded
+// token and can send it on; the chain shows who holds it. Its type is tokenType(domainOf(block), this
+// contract), so no other contract can make one, and this contract refuses to mint a block twice: there
+// is only ever 1 of each.
+//
+// Only the shop's minter can mint: it proves it knows the admin secret whose SHA-256 commitment was set
+// at deploy (the way Nightcast checks its operator). The admin can fix a minted block's card URL and can
+// hand the role to a new secret. Nothing else can change: no burning, no taking a token back.
+//
+// Read from the public state, no circuit needed: name, symbol, each block's token type (`minted`) and
+// card URL (`tokenURIs`), and how many have been minted.
+
+pragma language_version >= 0.20;
+
+import CompactStandardLibrary;
+
+export ledger name: Opaque<"string">;
+export ledger symbol: Opaque<"string">;
+// SHA-256(pad32("midnight-blocks:admin:v1") || admin secret)
+export ledger admin: Bytes<32>;
+// block number -> the token type minted for it
+export ledger minted: Map<Uint<128>, Bytes<32>>;
+// block number -> the URL of its card's metadata
+export ledger tokenURIs: Map<Uint<128>, Opaque<"string">>;
+export ledger mintedCount: Counter;
+
+witness adminSecret(): Bytes<32>;
+
+constructor(name_: Opaque<"string">, symbol_: Opaque<"string">, adminCommitment: Bytes<32>) {
+  name = disclose(name_);
+  symbol = disclose(symbol_);
+  admin = disclose(adminCommitment);
+}
+
+export pure circuit adminCommitmentOf(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<[Bytes<32>, Bytes<32>]>([pad(32, "midnight-blocks:admin:v1"), secret]);
+}
+
+// The domain separator of a block's token: its type is tokenType(domainOf(block), this contract).
+export pure circuit domainOf(block: Uint<128>): Bytes<32> {
+  return persistentHash<[Bytes<32>, Uint<128>]>([pad(32, "midnight-blocks:block:v1"), block]);
+}
+
+circuit assertAdmin(): [] {
+  assert(disclose(adminCommitmentOf(adminSecret()) == admin), "only the minter can do this");
+}
+
+// Mint block `block`'s collectible, exactly 1, to `to`, with its card URL. Returns its token type.
+export circuit mint(block: Uint<128>, to: UserAddress, uri: Opaque<"string">): Bytes<32> {
+  assertAdmin();
+  const b = disclose(block);
+  assert(!minted.member(b), "this block has been minted already");
+  const color = mintUnshieldedToken(domainOf(b), 1, right<ContractAddress, UserAddress>(disclose(to)));
+  minted.insert(b, color);
+  tokenURIs.insert(b, disclose(uri));
+  mintedCount.increment(1);
+  return color;
+}
+
+// Correct a minted block's card URL.
+export circuit setTokenURI(block: Uint<128>, uri: Opaque<"string">): [] {
+  assertAdmin();
+  const b = disclose(block);
+  assert(minted.member(b), "this block has not been minted");
+  tokenURIs.insert(b, disclose(uri));
+}
+
+// Hand the minter role to a new secret (by its commitment), for example if the old one may have leaked.
+export circuit setAdmin(newCommitment: Bytes<32>): [] {
+  assertAdmin();
+  admin = disclose(newCommitment);
+}
