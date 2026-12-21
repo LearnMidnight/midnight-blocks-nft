@@ -52,7 +52,7 @@ const call = async (circuit, args, ps) => {
 };
 const L = () => P.ledger(state.data);
 const user = (b) => ({ bytes: b });
-const colorOf = (block) => rt.rawTokenType(hex(P.pureCircuits.domainOf(block)), address);
+const colorOf = (block) => rt.rawTokenType(P.pureCircuits.domainOf(block), address);
 
 try {
   // ---- the deployment
