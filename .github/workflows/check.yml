@@ -1,0 +1,50 @@
+name: Contract check
+
+# Compiles the contract with proving keys under Compact 0.36.1 (ledger 9), prints the key sizes, and runs
+# the in-memory check. Never deploys anything.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  COMPACT_TOOLCHAIN: 0.36.1
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+
+      - name: Install Compact toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/midnightntwrk/compact/releases/latest/download/compact-installer.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Select compiler ${{ env.COMPACT_TOOLCHAIN }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for try in 1 2 3; do
+            compact update "$COMPACT_TOOLCHAIN" && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::compact update failed (try $try of 3): trying again in a minute"
+            sleep 60
+          done
+          compact compile +$COMPACT_TOOLCHAIN --version
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Compile with proving keys, and run the check
+        run: bash check/run.sh
